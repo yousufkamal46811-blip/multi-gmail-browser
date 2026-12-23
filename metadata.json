@@ -1,0 +1,6 @@
+{
+  "name": "MultiProfile Browser",
+  "description": "Fast isolated multi-account Android browser holding 100+ simultaneous Gmail and Google web sessions with extensions, userscripts, cookie vault, and biometric app lock.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

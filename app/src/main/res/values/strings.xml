@@ -1,0 +1,34 @@
+<resources>
+    <string name="app_name">MultiProfile Browser</string>
+    <string name="app_subtitle">Isolated Multi-Account Web Sessions</string>
+    <string name="action_search_profiles">Search profiles by #, email, label or note</string>
+    <string name="action_add_profile">New Profile</string>
+    <string name="action_bulk_create">Bulk Create</string>
+    <string name="action_extensions">Extensions &amp; Userscripts</string>
+    <string name="action_settings">Settings</string>
+    <string name="action_close">Close</string>
+    <string name="action_back">Back</string>
+    <string name="action_forward">Forward</string>
+    <string name="action_refresh">Refresh</string>
+    <string name="action_home">Home</string>
+    <string name="action_switch_profile">Switch Profile</string>
+    <string name="action_more_options">More Options</string>
+    <string name="action_bookmark">Bookmark Page</string>
+    <string name="action_share">Share URL</string>
+    <string name="action_clear_cache_keep_login">Clear Cache (Keep Login)</string>
+    <string name="action_delete_profile">Delete Profile</string>
+    <string name="action_edit_profile">Edit Profile</string>
+    <string name="action_pin_profile">Pin Profile</string>
+    <string name="action_unpin_profile">Unpin Profile</string>
+    <string name="action_unlock_app">Unlock Browser</string>
+    <string name="cd_ssl_secure">Connection is secure (HTTPS)</string>
+    <string name="cd_ssl_insecure">Connection is not secure</string>
+    <string name="cd_profile_avatar">Active profile avatar</string>
+    <string name="cd_popup_close">Close popup authentication window</string>
+    <string name="cd_auto_refresh">Auto refresh active</string>
+    <string name="omnibox_placeholder">Search Google or enter URL…</string>
+    <string name="lock_title">MultiProfile Browser Locked</string>
+    <string name="lock_subtitle">Authenticate with fingerprint or device credential to access your isolated sessions.</string>
+    <string name="biometric_prompt_title">Unlock MultiProfile Browser</string>
+    <string name="biometric_prompt_subtitle">Verify your identity to access isolated account sessions</string>
+</resources>
