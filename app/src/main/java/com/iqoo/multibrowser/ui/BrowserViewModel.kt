@@ -1,6 +1,7 @@
 package com.iqoo.multibrowser.ui
 
 import android.app.Application
+import android.content.ComponentCallbacks2
 import android.net.Uri
 import android.webkit.ValueCallback
 import android.webkit.WebView
@@ -31,6 +32,7 @@ import kotlinx.coroutines.launch
 data class BrowserUiState(
     val isReady: Boolean = false,
     val activeProfileId: Long = 0L,
+    val webViewGeneration: Int = 0,
     val currentUrl: String = DEFAULT_GMAIL_URL,
     val currentTitle: String = "Gmail",
     val progress: Int = 0,
@@ -53,7 +55,12 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     val database = BrowserDatabase(application)
     val isolationManager = SessionIsolationManager(database)
     val extensionManager = ExtensionManager()
-    val webViewPool = ProfileWebViewPool(application, isolationManager, extensionManager, maxAliveCount = 3)
+    val webViewPool = ProfileWebViewPool(
+        context = application,
+        isolationManager = isolationManager,
+        extensionManager = extensionManager,
+        maxAliveCount = ProfileWebViewPool.MAX_ALIVE_WEBVIEWS
+    )
 
     val profiles: StateFlow<List<BrowserProfile>> = database.profiles
     val bookmarks: StateFlow<List<BookmarkItem>> = database.bookmarks
@@ -120,6 +127,18 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     }
                 }
                 _uiState.value = _uiState.value.copy(alivePoolIds = webViewPool.activePoolIds())
+            }
+
+            override fun onRendererRecovered(profileId: Long) {
+                if (profileId == _uiState.value.activeProfileId) {
+                    _uiState.value = _uiState.value.copy(
+                        webViewGeneration = _uiState.value.webViewGeneration + 1,
+                        alivePoolIds = webViewPool.activePoolIds()
+                    )
+                    emitMessage("Tab renderer recovered safely (session preserved)")
+                } else {
+                    _uiState.value = _uiState.value.copy(alivePoolIds = webViewPool.activePoolIds())
+                }
             }
 
             override fun onRequestFileChooser(
@@ -205,7 +224,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
             }
 
             if (!isolationManager.isMultiProfileSupported) {
-                // Evict old live view so fallback cookies do not bleed across profiles.
                 current?.let { webViewPool.evictAndDestroy(it.id) }
                 isolationManager.restoreFallbackCookies(target)
             }
@@ -230,9 +248,11 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     fun navigate(input: String) {
         val trimmed = input.trim()
         if (trimmed.isEmpty()) return
+        val active = getActiveProfile() ?: return
         val resolvedUrl = resolveOmniboxInput(trimmed)
-        getActiveWebView()?.loadUrl(resolvedUrl)
-        _uiState.value = _uiState.value.copy(currentUrl = resolvedUrl, isLoading = true)
+        val normalized = webViewPool.normalizeUrlForMode(resolvedUrl, active.desktopMode)
+        webViewPool.loadUrlForProfile(active, normalized)
+        _uiState.value = _uiState.value.copy(currentUrl = normalized, isLoading = true)
     }
 
     private fun resolveOmniboxInput(raw: String): String {
@@ -273,9 +293,15 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
     }
 
     fun reload() {
-        val wv = getActiveProfile()?.let { webViewPool.peekWebView(it.id) }
+        val active = getActiveProfile() ?: return
+        val wv = webViewPool.peekWebView(active.id)
         if (wv != null) {
-            wv.reload()
+            if (active.desktopMode) {
+                val url = wv.url ?: active.lastUrl.ifBlank { DEFAULT_GMAIL_URL }
+                webViewPool.loadUrlForProfile(active, url)
+            } else {
+                wv.reload()
+            }
         } else {
             getActiveWebView()?.reload()
         }
@@ -332,12 +358,13 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun toggleDesktopModeForActive() {
         val profile = getActiveProfile() ?: return
-        updateProfile(profile.copy(desktopMode = !profile.desktopMode))
-        emitMessage(if (!profile.desktopMode) "Desktop Mode ON" else "Mobile Mode ON")
-    }
-
-    fun clearCacheKeepingLogin(profile: BrowserProfile) {
-        webViewPool.clearCacheKeepingLogin(profile)
+        val nextMode = !profile.desktopMode
+        val updated = profile.copy(desktopMode = nextMode)
+        viewModelScope.launch {
+            database.updateProfile(updated)
+            webViewPool.updateProfileMeta(updated)
+            emitMessage(if (nextMode) "Desktop Mode ON (1280px PC)" else "Mobile Mode ON")
+        }
     }
 
     fun deleteProfile(profile: BrowserProfile) {
@@ -359,6 +386,17 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                 }
             }
             emitMessage("Deleted profile ${profile.label}")
+        }
+    }
+
+    fun onTrimMemory(level: Int) {
+        val shouldTrim = level >= ComponentCallbacks2.TRIM_MEMORY_UI_HIDDEN ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_MODERATE ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW ||
+            level == ComponentCallbacks2.TRIM_MEMORY_RUNNING_CRITICAL
+        if (shouldTrim) {
+            webViewPool.trimBackgroundViews(keepProfileId = _uiState.value.activeProfileId)
+            _uiState.value = _uiState.value.copy(alivePoolIds = webViewPool.activePoolIds())
         }
     }
 
@@ -388,6 +426,7 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
                     extensionManager.injectOnPageFinished(
                         webView = wv,
                         url = wv.url ?: "",
+                        desktopMode = p.desktopMode,
                         settings = updated,
                         userscripts = database.userscripts.value
                     )
@@ -484,12 +523,6 @@ class BrowserViewModel(application: Application) : AndroidViewModel(application)
 
     fun unlockApp() {
         _uiState.value = _uiState.value.copy(isLocked = false)
-    }
-
-    fun lockIfEnabled() {
-        if (settings.value.appLockEnabled) {
-            _uiState.value = _uiState.value.copy(isLocked = true)
-        }
     }
 
     fun onAppStop() {

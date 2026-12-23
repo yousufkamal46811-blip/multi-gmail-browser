@@ -1,5 +1,6 @@
 package com.iqoo.multibrowser
 
+import android.content.ComponentCallbacks2
 import android.content.Intent
 import android.os.Bundle
 import androidx.activity.compose.BackHandler
@@ -15,7 +16,7 @@ import com.iqoo.multibrowser.ui.BrowserScreen
 import com.iqoo.multibrowser.ui.BrowserViewModel
 import com.iqoo.multibrowser.ui.theme.MultiProfileBrowserTheme
 
-class MainActivity : FragmentActivity() {
+class MainActivity : FragmentActivity(), ComponentCallbacks2 {
 
     private val viewModel: BrowserViewModel by viewModels()
 
@@ -110,6 +111,16 @@ class MainActivity : FragmentActivity() {
                 )
             }
         }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        viewModel.onTrimMemory(level)
+    }
+
+    override fun onLowMemory() {
+        super.onLowMemory()
+        viewModel.onTrimMemory(ComponentCallbacks2.TRIM_MEMORY_COMPLETE)
     }
 
     override fun onNewIntent(intent: Intent) {

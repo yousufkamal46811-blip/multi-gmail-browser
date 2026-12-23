@@ -107,18 +107,21 @@ data class QuickLaunchItem(
     val url: String
 )
 
-const val DEFAULT_GMAIL_URL = "https://mail.google.com/mail/mu/"
-const val DEFAULT_LOGIN_URL = "https://accounts.google.com/ServiceLogin?service=mail&continue=https://mail.google.com/mail/"
+const val DEFAULT_GMAIL_URL = "https://mail.google.com/mail/u/0/"
+const val DEFAULT_LOGIN_URL = "https://accounts.google.com/ServiceLogin"
+const val DEFAULT_GOOGLE_ONE_URL = "https://one.google.com/home"
+const val DEFAULT_FAMILY_URL = "https://myaccount.google.com/family/details"
+const val DEFAULT_SUBS_URL = "https://myaccount.google.com/payments-and-subscriptions"
 const val DEFAULT_MYACCOUNT_URL = "https://myaccount.google.com/"
 const val DEFAULT_DRIVE_URL = "https://drive.google.com/"
 const val DEFAULT_YOUTUBE_URL = "https://m.youtube.com/"
 
 val DEFAULT_QUICK_LAUNCHES = listOf(
+    QuickLaunchItem("Login", DEFAULT_LOGIN_URL),
     QuickLaunchItem("Gmail", DEFAULT_GMAIL_URL),
-    QuickLaunchItem("Add Account / Login", DEFAULT_LOGIN_URL),
-    QuickLaunchItem("MyAccount", DEFAULT_MYACCOUNT_URL),
-    QuickLaunchItem("Drive", DEFAULT_DRIVE_URL),
-    QuickLaunchItem("YouTube", DEFAULT_YOUTUBE_URL)
+    QuickLaunchItem("Google One", DEFAULT_GOOGLE_ONE_URL),
+    QuickLaunchItem("Family", DEFAULT_FAMILY_URL),
+    QuickLaunchItem("Subs", DEFAULT_SUBS_URL)
 )
 
 val GOOGLE_COOKIE_DOMAINS = listOf(

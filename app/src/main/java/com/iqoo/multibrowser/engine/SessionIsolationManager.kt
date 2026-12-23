@@ -1,6 +1,8 @@
 package com.iqoo.multibrowser.engine
 
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
 import android.webkit.CookieManager
 import android.webkit.WebView
 import androidx.webkit.Profile
@@ -20,6 +22,8 @@ import org.json.JSONObject
 class SessionIsolationManager(
     private val database: BrowserDatabase
 ) {
+    private val mainHandler = Handler(Looper.getMainLooper())
+
     val isMultiProfileSupported: Boolean by lazy {
         try {
             WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)
@@ -36,6 +40,22 @@ class SessionIsolationManager(
         }
     }
 
+    private fun runOnMainSyncSafe(block: () -> Unit) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            try {
+                block()
+            } catch (_: Throwable) {
+            }
+        } else {
+            mainHandler.post {
+                try {
+                    block()
+                } catch (_: Throwable) {
+                }
+            }
+        }
+    }
+
     fun getOrCreateNativeProfile(profile: BrowserProfile): Profile? {
         if (!isMultiProfileSupported) return null
         return try {
@@ -47,50 +67,64 @@ class SessionIsolationManager(
 
     /**
      * Binds the WebView immediately to its dedicated isolated profile container.
-     * MUST be called BEFORE any loadUrl call.
+     * MUST be called on the main thread BEFORE any loadUrl call.
      */
     fun bindProfileToWebView(webView: WebView, profile: BrowserProfile) {
         if (isMultiProfileSupported) {
             try {
-                // Ensure the profile exists first, then bind to WebView.
                 ProfileStore.getInstance().getOrCreateProfile(profile.profileKey)
                 WebViewCompat.setProfile(webView, profile.profileKey)
             } catch (_: Throwable) {
                 // Gracefully continue using fallback Cookie Vault if device WebView rejects call.
             }
         }
-        val cookieManager = getCookieManager(profile)
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
+        try {
+            val cookieManager = getCookieManager(profile)
+            cookieManager.setAcceptCookie(true)
+            cookieManager.setAcceptThirdPartyCookies(webView, true)
+        } catch (_: Throwable) {
+        }
     }
 
     fun getCookieManager(profile: BrowserProfile): CookieManager {
         if (isMultiProfileSupported) {
             val native = getOrCreateNativeProfile(profile)
             if (native != null) {
-                return native.cookieManager
+                return try {
+                    native.cookieManager
+                } catch (_: Throwable) {
+                    CookieManager.getInstance()
+                }
             }
         }
         return CookieManager.getInstance()
     }
 
     fun flushCookies(profile: BrowserProfile) {
-        try {
-            getCookieManager(profile).flush()
-        } catch (_: Throwable) {
+        runOnMainSyncSafe {
+            try {
+                getCookieManager(profile).flush()
+            } catch (_: Throwable) {
+            }
         }
     }
 
     fun flushAllActive() {
-        try {
-            CookieManager.getInstance().flush()
-        } catch (_: Throwable) {
+        runOnMainSyncSafe {
+            try {
+                CookieManager.getInstance().flush()
+            } catch (_: Throwable) {
+            }
         }
     }
 
     suspend fun snapshotFallbackCookies(profile: BrowserProfile) {
         if (isMultiProfileSupported) return
-        val cm = CookieManager.getInstance()
+        val cm = try {
+            CookieManager.getInstance()
+        } catch (_: Throwable) {
+            return
+        }
         GOOGLE_COOKIE_DOMAINS.forEach { domain ->
             val header = try {
                 cm.getCookie(domain)
@@ -109,7 +143,11 @@ class SessionIsolationManager(
 
     suspend fun restoreFallbackCookies(profile: BrowserProfile) {
         if (isMultiProfileSupported) return
-        val cm = CookieManager.getInstance()
+        val cm = try {
+            CookieManager.getInstance()
+        } catch (_: Throwable) {
+            return
+        }
         val cleared = CompletableDeferred<Unit>()
         withContext(Dispatchers.Main) {
             try {
@@ -123,21 +161,23 @@ class SessionIsolationManager(
         cleared.await()
 
         val backups = database.getCookieBackups(profile.id)
-        backups.forEach { backup ->
-            val pairs = backup.cookieHeader.split(";")
-            pairs.forEach { rawPair ->
-                val trimmed = rawPair.trim()
-                if (trimmed.isNotEmpty()) {
-                    try {
-                        cm.setCookie(backup.domain, trimmed)
-                    } catch (_: Throwable) {
+        withContext(Dispatchers.Main) {
+            backups.forEach { backup ->
+                val pairs = backup.cookieHeader.split(";")
+                pairs.forEach { rawPair ->
+                    val trimmed = rawPair.trim()
+                    if (trimmed.isNotEmpty()) {
+                        try {
+                            cm.setCookie(backup.domain, trimmed)
+                        } catch (_: Throwable) {
+                        }
                     }
                 }
             }
-        }
-        try {
-            cm.flush()
-        } catch (_: Throwable) {
+            try {
+                cm.flush()
+            } catch (_: Throwable) {
+            }
         }
     }
 
@@ -151,7 +191,11 @@ class SessionIsolationManager(
     }
 
     fun readCookiesForUrl(profile: BrowserProfile, url: String): List<CookieEntry> {
-        val cm = getCookieManager(profile)
+        val cm = try {
+            getCookieManager(profile)
+        } catch (_: Throwable) {
+            return emptyList()
+        }
         val normalizedUrl = if (url.startsWith("http://") || url.startsWith("https://")) {
             url
         } else {
@@ -226,11 +270,14 @@ class SessionIsolationManager(
                     append("; Path=${o.optString("path", "/")}")
                     if (o.optBoolean("secure", true)) append("; Secure")
                 }
-                cm.setCookie(targetUrl, cookieAttr)
-                imported++
+                try {
+                    cm.setCookie(targetUrl, cookieAttr)
+                    imported++
+                } catch (_: Throwable) {
+                }
             }
         }
-        cm.flush()
+        flushCookies(profile)
         return imported
     }
 }

@@ -52,10 +52,11 @@ class ExtensionManager {
 
     fun shouldBlockHost(uri: Uri): Boolean {
         val host = uri.host?.lowercase() ?: return false
-        // Never interfere with core Google Auth, Gmail, Drive, or YouTube assets.
+        // Never interfere with core Google Auth, Gmail, Google One, Drive, or YouTube assets.
         if (host == "accounts.google.com" ||
             host == "mail.google.com" ||
             host == "myaccount.google.com" ||
+            host == "one.google.com" ||
             host == "drive.google.com" ||
             host.endsWith(".gstatic.com") ||
             host.endsWith(".googleapis.com")
@@ -123,12 +124,16 @@ class ExtensionManager {
 
     fun installDocumentStartScripts(
         webView: WebView,
+        desktopMode: Boolean,
         settings: ExtensionSettings,
         userscripts: List<UserscriptItem>
     ): List<ScriptHandler> {
         val handlers = mutableListOf<ScriptHandler>()
         val origins = setOf("*")
 
+        if (desktopMode) {
+            safeAddStartScript(webView, DESKTOP_MODE_OVERRIDE_JS, origins)?.let(handlers::add)
+        }
         if (settings.unlockCopyEnabled) {
             safeAddStartScript(webView, UNLOCK_COPY_JS, origins)?.let(handlers::add)
         }
@@ -154,13 +159,27 @@ class ExtensionManager {
         }
     }
 
+    fun injectDesktopHintsFallback(webView: WebView, desktopMode: Boolean) {
+        try {
+            if (desktopMode) {
+                webView.evaluateJavascript(DESKTOP_MODE_OVERRIDE_JS, null)
+            } else {
+                webView.evaluateJavascript(RESTORE_MOBILE_VIEWPORT_JS, null)
+            }
+        } catch (_: Throwable) {
+        }
+    }
+
     fun injectOnPageFinished(
         webView: WebView,
         url: String,
+        desktopMode: Boolean,
         settings: ExtensionSettings,
         userscripts: List<UserscriptItem>
     ) {
         if (url.isBlank() || url.startsWith("about:") || url.startsWith("data:")) return
+
+        injectDesktopHintsFallback(webView, desktopMode)
 
         if (settings.darkReaderEnabled) {
             webView.evaluateJavascript(DARK_READER_JS, null)
@@ -209,6 +228,99 @@ class ExtensionManager {
     }
 
     companion object {
+        const val DESKTOP_MODE_OVERRIDE_JS = """
+            (function() {
+              try {
+                // Override client hints & platform identity so Google One / Workspace serve Desktop UI.
+                Object.defineProperty(navigator, 'platform', {
+                  get: function() { return 'Win32'; },
+                  configurable: true
+                });
+                Object.defineProperty(navigator, 'maxTouchPoints', {
+                  get: function() { return 0; },
+                  configurable: true
+                });
+                const desktopBrands = [
+                  { brand: 'Google Chrome', version: '131' },
+                  { brand: 'Chromium', version: '131' },
+                  { brand: 'Not_A Brand', version: '24' }
+                ];
+                const fullVersionList = [
+                  { brand: 'Google Chrome', version: '131.0.0.0' },
+                  { brand: 'Chromium', version: '131.0.0.0' },
+                  { brand: 'Not_A Brand', version: '24.0.0.0' }
+                ];
+                const fakeUaData = {
+                  brands: desktopBrands,
+                  mobile: false,
+                  platform: 'Windows',
+                  toJSON: function() {
+                    return { brands: desktopBrands, mobile: false, platform: 'Windows' };
+                  },
+                  getHighEntropyValues: function(hints) {
+                    return Promise.resolve({
+                      architecture: 'x86',
+                      bitness: '64',
+                      brands: desktopBrands,
+                      fullVersionList: fullVersionList,
+                      mobile: false,
+                      model: '',
+                      platform: 'Windows',
+                      platformVersion: '15.0.0',
+                      uaFullVersion: '131.0.0.0',
+                      wow64: false
+                    });
+                  }
+                };
+                Object.defineProperty(navigator, 'userAgentData', {
+                  get: function() { return fakeUaData; },
+                  configurable: true
+                });
+
+                const DESKTOP_VP = 'width=1280, initial-scale=0.33, minimum-scale=0.2, maximum-scale=5.0, user-scalable=yes';
+                function enforceDesktopViewport() {
+                  const head = document.head || document.getElementsByTagName('head')[0];
+                  if (!head) return;
+                  const metas = head.querySelectorAll('meta[name="viewport"]');
+                  if (metas.length === 0) {
+                    const m = document.createElement('meta');
+                    m.name = 'viewport';
+                    m.content = DESKTOP_VP;
+                    head.appendChild(m);
+                  } else {
+                    metas.forEach(function(m) {
+                      const c = (m.getAttribute('content') || '').toLowerCase();
+                      if (c.indexOf('device-width') !== -1 || c.indexOf('width=1280') === -1) {
+                        m.setAttribute('content', DESKTOP_VP);
+                      }
+                    });
+                  }
+                }
+                enforceDesktopViewport();
+                if (document.readyState === 'loading') {
+                  document.addEventListener('DOMContentLoaded', enforceDesktopViewport, { once: true });
+                }
+                setTimeout(enforceDesktopViewport, 250);
+                setTimeout(enforceDesktopViewport, 900);
+                setTimeout(enforceDesktopViewport, 2000);
+              } catch (e) {}
+            })();
+        """
+
+        const val RESTORE_MOBILE_VIEWPORT_JS = """
+            (function() {
+              try {
+                const metas = document.querySelectorAll('meta[name="viewport"]');
+                metas.forEach(function(m) {
+                  const c = (m.getAttribute('content') || '');
+                  if (c.indexOf('width=1280') !== -1) {
+                    m.setAttribute('content', 'width=device-width, initial-scale=1.0');
+                  }
+                });
+              } catch (e) {}
+            })();
+        """
+
         const val DARK_READER_JS = """
             (function() {
               try {

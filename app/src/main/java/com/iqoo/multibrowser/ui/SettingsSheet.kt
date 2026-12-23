@@ -128,7 +128,7 @@ fun SettingsSheet(
                         }
                         Spacer(modifier = Modifier.height(6.dp))
                         Text(
-                            text = "RAM Pool: $alivePoolCount / 3 live WebViews • Document Start Scripts: ${if (isDocStartSupported) "Supported" else "onPageFinished mode"}",
+                            text = "RAM Pool: $alivePoolCount / 2 live WebViews • Document Start Scripts: ${if (isDocStartSupported) "Supported" else "onPageFinished mode"}",
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )

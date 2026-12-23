@@ -39,7 +39,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.BookmarkAdd
-import androidx.compose.material.icons.rounded.CleaningServices
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DesktopWindows
 import androidx.compose.material.icons.rounded.Extension
@@ -52,7 +52,6 @@ import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Smartphone
 import androidx.compose.material3.Badge
 import androidx.compose.material3.BadgedBox
 import androidx.compose.material3.Button
@@ -176,9 +175,6 @@ fun BrowserScreen(
                     }
                     context.startActivity(Intent.createChooser(sendIntent, "Share URL"))
                 },
-                onClearCacheKeepLogin = {
-                    activeProfile?.let { viewModel.clearCacheKeepingLogin(it) }
-                },
                 onOpenSettings = { showSettingsSheet = true }
             )
         },
@@ -214,8 +210,8 @@ fun BrowserScreen(
                     }
                 }
             } else {
-                // Keying by profile.id cleanly swaps isolated WebView containers from the LRU RAM pool.
-                key(activeProfile.id) {
+                // Keying by profile.id + webViewGeneration cleanly swaps or recovers isolated WebView containers.
+                key(activeProfile.id, uiState.webViewGeneration) {
                     AndroidView(
                         modifier = Modifier.fillMaxSize(),
                         factory = { ctx ->
@@ -340,7 +336,6 @@ fun BrowserScreen(
             },
             onUpdateProfile = { viewModel.updateProfile(it) },
             onTogglePin = { viewModel.togglePin(it) },
-            onClearCacheKeepLogin = { viewModel.clearCacheKeepingLogin(it) },
             onDeleteProfile = { viewModel.deleteProfile(it) }
         )
     }
@@ -404,7 +399,6 @@ private fun BrowserTopChrome(
     onToggleDesktopMode: () -> Unit,
     onBookmarkPage: () -> Unit,
     onShareUrl: () -> Unit,
-    onClearCacheKeepLogin: () -> Unit,
     onOpenSettings: () -> Unit
 ) {
     val focusManager = LocalFocusManager.current
@@ -616,13 +610,46 @@ private fun BrowserTopChrome(
                     ) {
                         val isDesktop = activeProfile?.desktopMode == true
                         DropdownMenuItem(
-                            text = { Text(if (isDesktop) "Switch to Mobile View" else "Desktop Mode") },
+                            text = {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    Text("Desktop Mode")
+                                    if (isDesktop) {
+                                        Box(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .background(EmeraldAccent.copy(alpha = 0.16f))
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = "ON",
+                                                color = EmeraldAccent,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                        }
+                                    }
+                                }
+                            },
                             leadingIcon = {
                                 Icon(
-                                    if (isDesktop) Icons.Rounded.Smartphone else Icons.Rounded.DesktopWindows,
-                                    contentDescription = null
+                                    imageVector = Icons.Rounded.DesktopWindows,
+                                    contentDescription = null,
+                                    tint = if (isDesktop) EmeraldAccent else MaterialTheme.colorScheme.onSurfaceVariant
                                 )
                             },
+                            trailingIcon = if (isDesktop) {
+                                {
+                                    Icon(
+                                        imageVector = Icons.Rounded.CheckCircle,
+                                        contentDescription = "Desktop Mode active",
+                                        tint = EmeraldAccent,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                }
+                            } else null,
                             onClick = {
                                 onOverflowExpandedChange(false)
                                 onToggleDesktopMode()
@@ -642,14 +669,6 @@ private fun BrowserTopChrome(
                             onClick = {
                                 onOverflowExpandedChange(false)
                                 onShareUrl()
-                            }
-                        )
-                        DropdownMenuItem(
-                            text = { Text("Clear Cache (Keep Login)") },
-                            leadingIcon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null) },
-                            onClick = {
-                                onOverflowExpandedChange(false)
-                                onClearCacheKeepLogin()
                             }
                         )
                         HorizontalDivider()

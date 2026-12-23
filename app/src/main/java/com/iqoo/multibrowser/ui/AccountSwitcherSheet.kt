@@ -26,7 +26,6 @@ import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material.icons.outlined.PushPin
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.CheckCircle
-import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.GroupAdd
 import androidx.compose.material.icons.rounded.Layers
@@ -91,7 +90,6 @@ fun AccountSwitcherSheet(
     onBulkCreate: (count: Int, groupName: String, prefix: String) -> Unit,
     onUpdateProfile: (BrowserProfile) -> Unit,
     onTogglePin: (BrowserProfile) -> Unit,
-    onClearCacheKeepLogin: (BrowserProfile) -> Unit,
     onDeleteProfile: (BrowserProfile) -> Unit
 ) {
     val listState = rememberLazyListState()
@@ -162,9 +160,9 @@ fun AccountSwitcherSheet(
                     )
                     Text(
                         text = if (isMultiProfileNative) {
-                            "Native Multi-Profile API • ${alivePoolIds.size}/3 in RAM"
+                            "Native Multi-Profile API • ${alivePoolIds.size}/2 in RAM"
                         } else {
-                            "SQLite Cookie Vault Fallback • ${alivePoolIds.size}/3 in RAM"
+                            "SQLite Cookie Vault Fallback • ${alivePoolIds.size}/2 in RAM"
                         },
                         style = MaterialTheme.typography.labelMedium,
                         color = if (isMultiProfileNative) EmeraldAccent else AmberPin
@@ -389,7 +387,6 @@ fun AccountSwitcherSheet(
                         },
                         onTogglePin = { onTogglePin(profile) },
                         onEdit = { editingProfile = profile },
-                        onClearCache = { onClearCacheKeepLogin(profile) },
                         onDelete = { deletingProfile = profile }
                     )
                 }
@@ -488,7 +485,6 @@ private fun ProfileRowCard(
     onSelect: () -> Unit,
     onTogglePin: () -> Unit,
     onEdit: () -> Unit,
-    onClearCache: () -> Unit,
     onDelete: () -> Unit
 ) {
     var menuExpanded by remember { mutableStateOf(false) }
@@ -646,14 +642,6 @@ private fun ProfileRowCard(
                         onClick = {
                             menuExpanded = false
                             onEdit()
-                        }
-                    )
-                    DropdownMenuItem(
-                        text = { Text("ক্যাশ পরিষ্কার (লগইন অক্ষত রেখে)") },
-                        leadingIcon = { Icon(Icons.Rounded.CleaningServices, contentDescription = null) },
-                        onClick = {
-                            menuExpanded = false
-                            onClearCache()
                         }
                     )
                     HorizontalDivider()
