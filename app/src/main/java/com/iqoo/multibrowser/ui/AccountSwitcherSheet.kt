@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -18,6 +17,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -39,7 +39,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
@@ -47,18 +46,19 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -77,8 +77,8 @@ import com.iqoo.multibrowser.ui.theme.AmberPin
 import com.iqoo.multibrowser.ui.theme.EmeraldAccent
 import com.iqoo.multibrowser.ui.theme.JetBrainsMono
 import com.iqoo.multibrowser.ui.theme.parseHexColor
+import kotlinx.coroutines.launch
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AccountSwitcherSheet(
     profiles: List<BrowserProfile>,
@@ -94,7 +94,9 @@ fun AccountSwitcherSheet(
     onClearCacheKeepLogin: (BrowserProfile) -> Unit,
     onDeleteProfile: (BrowserProfile) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val listState = rememberLazyListState()
+    val scope = rememberCoroutineScope()
+
     var searchQuery by remember { mutableStateOf("") }
     var selectedGroup by remember { mutableStateOf(ProfileGroup.ALL) }
     var showCreateDialog by remember { mutableStateOf(false) }
@@ -123,19 +125,24 @@ fun AccountSwitcherSheet(
         }
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface,
-        tonalElevation = 2.dp
+    // Position the list near the currently active profile when the sheet opens.
+    LaunchedEffect(Unit) {
+        val activeIndex = filteredProfiles.indexOfFirst { it.id == activeProfileId }
+        if (activeIndex > 0) {
+            listState.animateScrollToItem((activeIndex - 1).coerceAtLeast(0))
+        }
+    }
+
+    ScrollSafeBottomPanel(
+        heightFraction = 0.92f,
+        onDismiss = onDismiss
     ) {
+        // Header & controls (fixed above the independently scrolling LazyColumn)
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.88f)
                 .padding(horizontal = 16.dp)
         ) {
-            // Header
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically
@@ -171,7 +178,7 @@ fun AccountSwitcherSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(12.dp))
+            Spacer(modifier = Modifier.height(10.dp))
 
             // Instant Search
             OutlinedTextField(
@@ -202,7 +209,7 @@ fun AccountSwitcherSheet(
 
             Spacer(modifier = Modifier.height(10.dp))
 
-            // Add 1 / Bulk Create buttons
+            // Add 1 / Bulk Create buttons (shortened label prevents truncation/ellipsis)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -227,7 +234,7 @@ fun AccountSwitcherSheet(
                 FilledTonalButton(
                     onClick = { showBulkDialog = true },
                     modifier = Modifier
-                        .weight(1.15f)
+                        .weight(1f)
                         .testTag("bulk_create_profile_button"),
                     shape = RoundedCornerShape(14.dp),
                     contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
@@ -235,7 +242,7 @@ fun AccountSwitcherSheet(
                     Icon(Icons.Rounded.GroupAdd, contentDescription = null, modifier = Modifier.size(18.dp))
                     Spacer(modifier = Modifier.width(6.dp))
                     Text(
-                        text = "+ একসাথে অনেক (Bulk)",
+                        text = "+ বাল্ক তৈরি",
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         style = MaterialTheme.typography.labelLarge
@@ -248,7 +255,7 @@ fun AccountSwitcherSheet(
             // Category Filter Chips
             LazyRow(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(vertical = 4.dp)
+                contentPadding = PaddingValues(vertical = 2.dp)
             ) {
                 items(ProfileGroup.entries) { group ->
                     val count = when (group) {
@@ -274,63 +281,117 @@ fun AccountSwitcherSheet(
                 }
             }
 
-            HorizontalDivider(
-                modifier = Modifier.padding(vertical = 6.dp),
-                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
-            )
-
-            // Profiles List
-            if (filteredProfiles.isEmpty()) {
-                Box(
+            // Compact quick-jump row when more than 15 profiles exist
+            if (filteredProfiles.size > 15) {
+                val jumpTargets = remember(filteredProfiles) {
+                    val anchors = listOf(1, 25, 50, 75, 100)
+                    anchors.filter { it <= filteredProfiles.size }
+                }
+                LazyRow(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .weight(1f),
-                    contentAlignment = Alignment.Center
+                        .padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                        Icon(
-                            imageVector = Icons.Rounded.Search,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(44.dp)
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
+                    item {
                         Text(
-                            text = "No matching profiles found",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            text = "Jump:",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(end = 2.dp)
                         )
-                        Spacer(modifier = Modifier.height(4.dp))
-                        Text(
-                            text = "Try another keyword or tap Bulk Create to add slots.",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
+                    }
+                    items(jumpTargets) { anchor ->
+                        Surface(
+                            onClick = {
+                                val targetIdx = filteredProfiles.indexOfFirst { it.indexNumber >= anchor }
+                                    .takeIf { it >= 0 }
+                                    ?: (anchor - 1).coerceIn(0, (filteredProfiles.size - 1).coerceAtLeast(0))
+                                scope.launch {
+                                    listState.scrollToItem(targetIdx)
+                                }
+                            },
+                            shape = RoundedCornerShape(8.dp),
+                            color = MaterialTheme.colorScheme.surfaceVariant,
+                            modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .testTag("quick_jump_$anchor")
+                        ) {
+                            Text(
+                                text = "#$anchor",
+                                fontFamily = JetBrainsMono,
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp)
+                            )
+                        }
                     }
                 }
-            } else {
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(8.dp),
-                    contentPadding = PaddingValues(bottom = 24.dp, top = 4.dp)
-                ) {
-                    items(filteredProfiles, key = { it.id }) { profile ->
-                        ProfileRowCard(
-                            profile = profile,
-                            isActive = profile.id == activeProfileId,
-                            isInRam = profile.id in alivePoolIds,
-                            onSelect = {
-                                onSelectProfile(profile)
-                                onDismiss()
-                            },
-                            onTogglePin = { onTogglePin(profile) },
-                            onEdit = { editingProfile = profile },
-                            onClearCache = { onClearCacheKeepLogin(profile) },
-                            onDelete = { deletingProfile = profile }
-                        )
-                    }
+            }
+
+            HorizontalDivider(
+                modifier = Modifier.padding(top = 6.dp),
+                color = MaterialTheme.colorScheme.outline.copy(alpha = 0.25f)
+            )
+        }
+
+        // Independently scrollable Profiles List
+        if (filteredProfiles.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .padding(horizontal = 16.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Icon(
+                        imageVector = Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(44.dp)
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(
+                        text = "No matching profiles found",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Text(
+                        text = "Try another keyword or tap বাল্ক তৈরি to add slots.",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f)
+                    .testTag("profiles_lazy_column"),
+                userScrollEnabled = true,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 32.dp)
+            ) {
+                items(filteredProfiles, key = { it.id }) { profile ->
+                    ProfileRowCard(
+                        profile = profile,
+                        isActive = profile.id == activeProfileId,
+                        isInRam = profile.id in alivePoolIds,
+                        onSelect = {
+                            onSelectProfile(profile)
+                            onDismiss()
+                        },
+                        onTogglePin = { onTogglePin(profile) },
+                        onEdit = { editingProfile = profile },
+                        onClearCache = { onClearCacheKeepLogin(profile) },
+                        onDelete = { deletingProfile = profile }
+                    )
                 }
             }
         }
@@ -462,7 +523,6 @@ private fun ProfileRowCard(
                 .padding(start = 12.dp, top = 10.dp, bottom = 10.dp, end = 4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
-            // Colored Avatar Pill with #Index
             Box(contentAlignment = Alignment.BottomEnd) {
                 Box(
                     modifier = Modifier

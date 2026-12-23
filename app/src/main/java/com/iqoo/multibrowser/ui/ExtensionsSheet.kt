@@ -5,7 +5,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -31,14 +30,12 @@ import androidx.compose.material.icons.rounded.SelectAll
 import androidx.compose.material.icons.rounded.Upload
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -47,7 +44,6 @@ import androidx.compose.material3.Tab
 import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -70,7 +66,6 @@ import com.iqoo.multibrowser.data.ExtensionSettings
 import com.iqoo.multibrowser.data.UserscriptItem
 import com.iqoo.multibrowser.ui.theme.JetBrainsMono
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun ExtensionsSheet(
     activeProfile: BrowserProfile?,
@@ -88,7 +83,6 @@ fun ExtensionsSheet(
     onDeleteUserscript: (UserscriptItem) -> Unit,
     onNotify: (String) -> Unit
 ) {
-    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     var selectedTab by remember { mutableIntStateOf(0) }
     val tabs = listOf("Extensions", "Cookies", "Userscripts")
 
@@ -96,15 +90,13 @@ fun ExtensionsSheet(
         if (selectedTab == 1) onRefreshCookies()
     }
 
-    ModalBottomSheet(
-        onDismissRequest = onDismiss,
-        sheetState = sheetState,
-        containerColor = MaterialTheme.colorScheme.surface
+    ScrollSafeBottomPanel(
+        heightFraction = 0.90f,
+        onDismiss = onDismiss
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .fillMaxHeight(0.84f)
                 .padding(horizontal = 16.dp)
         ) {
             Row(
@@ -130,7 +122,7 @@ fun ExtensionsSheet(
                 }
             }
 
-            Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
 
             TabRow(selectedTabIndex = selectedTab) {
                 tabs.forEachIndexed { idx, title ->
@@ -142,44 +134,56 @@ fun ExtensionsSheet(
                     )
                 }
             }
+        }
 
-            Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
-            when (selectedTab) {
-                0 -> BuiltInExtensionsTab(
-                    settings = settings,
-                    onUpdateSettings = onUpdateSettings
-                )
-                1 -> CookieVaultTab(
-                    activeProfile = activeProfile,
-                    currentUrl = currentUrl,
-                    cookies = cookies,
-                    onRefresh = onRefreshCookies,
-                    onExportJson = onExportCookiesJson,
-                    onImportJson = onImportCookiesJson,
-                    onNotify = onNotify
-                )
-                2 -> UserscriptsTab(
-                    userscripts = userscripts,
-                    onSave = onSaveUserscript,
-                    onToggle = onToggleUserscript,
-                    onDelete = onDeleteUserscript
-                )
-            }
+        when (selectedTab) {
+            0 -> BuiltInExtensionsTab(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                settings = settings,
+                onUpdateSettings = onUpdateSettings
+            )
+            1 -> CookieVaultTab(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                activeProfile = activeProfile,
+                currentUrl = currentUrl,
+                cookies = cookies,
+                onRefresh = onRefreshCookies,
+                onExportJson = onExportCookiesJson,
+                onImportJson = onImportCookiesJson,
+                onNotify = onNotify
+            )
+            2 -> UserscriptsTab(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                userscripts = userscripts,
+                onSave = onSaveUserscript,
+                onToggle = onToggleUserscript,
+                onDelete = onDeleteUserscript
+            )
         }
     }
 }
 
 @Composable
 private fun BuiltInExtensionsTab(
+    modifier: Modifier = Modifier,
     settings: ExtensionSettings,
     onUpdateSettings: ((ExtensionSettings) -> ExtensionSettings) -> Unit
 ) {
     val intervals = listOf(0 to "Off", 15 to "15s", 30 to "30s", 60 to "60s", 120 to "2m", 300 to "5m")
 
     LazyColumn(
+        modifier = modifier,
+        userScrollEnabled = true,
         verticalArrangement = Arrangement.spacedBy(10.dp),
-        contentPadding = PaddingValues(bottom = 24.dp)
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 32.dp)
     ) {
         item {
             ExtensionToggleCard(
@@ -296,6 +300,7 @@ private fun ExtensionToggleCard(
 
 @Composable
 private fun CookieVaultTab(
+    modifier: Modifier = Modifier,
     activeProfile: BrowserProfile?,
     currentUrl: String,
     cookies: List<CookieEntry>,
@@ -308,59 +313,67 @@ private fun CookieVaultTab(
     var showImportDialog by remember { mutableStateOf(false) }
     var importText by remember { mutableStateOf("") }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+    Column(modifier = modifier) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 16.dp)
         ) {
-            Button(
-                onClick = {
-                    val json = onExportJson()
-                    clipboard.setText(AnnotatedString(json))
-                    onNotify("Copied ${cookies.size} cookies as JSON")
-                },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("export_cookies_button"),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Copy JSON", style = MaterialTheme.typography.labelLarge)
+                Button(
+                    onClick = {
+                        val json = onExportJson()
+                        clipboard.setText(AnnotatedString(json))
+                        onNotify("Copied ${cookies.size} cookies as JSON")
+                    },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("export_cookies_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Copy JSON", style = MaterialTheme.typography.labelLarge)
+                }
+                FilledTonalButton(
+                    onClick = { showImportDialog = true },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("import_cookies_button"),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
+                ) {
+                    Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text("Import JSON", style = MaterialTheme.typography.labelLarge)
+                }
+                IconButton(onClick = onRefresh) {
+                    Icon(Icons.Rounded.Refresh, contentDescription = "Refresh cookies")
+                }
             }
-            FilledTonalButton(
-                onClick = { showImportDialog = true },
-                modifier = Modifier
-                    .weight(1f)
-                    .testTag("import_cookies_button"),
-                shape = RoundedCornerShape(12.dp),
-                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp)
-            ) {
-                Icon(Icons.Rounded.Upload, contentDescription = null, modifier = Modifier.size(16.dp))
-                Spacer(modifier = Modifier.width(4.dp))
-                Text("Import JSON", style = MaterialTheme.typography.labelLarge)
-            }
-            IconButton(onClick = onRefresh) {
-                Icon(Icons.Rounded.Refresh, contentDescription = "Refresh cookies")
-            }
-        }
 
-        Spacer(modifier = Modifier.height(6.dp))
-        Text(
-            text = "${cookies.size} cookies for ${activeProfile?.label ?: "profile"} • $currentUrl",
-            style = MaterialTheme.typography.labelMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis
-        )
-        Spacer(modifier = Modifier.height(8.dp))
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "${cookies.size} cookies for ${activeProfile?.label ?: "profile"} • $currentUrl",
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+        }
 
         if (cookies.isEmpty()) {
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.4f),
-                modifier = Modifier.fillMaxWidth()
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp)
             ) {
                 Column(
                     modifier = Modifier.padding(24.dp),
@@ -373,8 +386,12 @@ private fun CookieVaultTab(
             }
         } else {
             LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .weight(1f),
+                userScrollEnabled = true,
                 verticalArrangement = Arrangement.spacedBy(8.dp),
-                contentPadding = PaddingValues(bottom = 24.dp)
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp)
             ) {
                 items(cookies, key = { "${it.domain}_${it.name}" }) { cookie ->
                     Surface(
@@ -459,6 +476,7 @@ private fun CookieVaultTab(
 
 @Composable
 private fun UserscriptsTab(
+    modifier: Modifier = Modifier,
     userscripts: List<UserscriptItem>,
     onSave: (id: Long, rawCode: String, manualName: String?, manualMatch: String?, enabled: Boolean) -> Unit,
     onToggle: (UserscriptItem, Boolean) -> Unit,
@@ -467,7 +485,7 @@ private fun UserscriptsTab(
     var showEditor by remember { mutableStateOf(false) }
     var editing by remember { mutableStateOf<UserscriptItem?>(null) }
 
-    Column(modifier = Modifier.fillMaxWidth()) {
+    Column(modifier = modifier) {
         Button(
             onClick = {
                 editing = null
@@ -475,6 +493,7 @@ private fun UserscriptsTab(
             },
             modifier = Modifier
                 .fillMaxWidth()
+                .padding(horizontal = 16.dp)
                 .testTag("add_userscript_button"),
             shape = RoundedCornerShape(14.dp)
         ) {
@@ -483,11 +502,15 @@ private fun UserscriptsTab(
             Text("Add / Paste Userscript (.user.js)")
         }
 
-        Spacer(modifier = Modifier.height(10.dp))
+        Spacer(modifier = Modifier.height(8.dp))
 
         LazyColumn(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f),
+            userScrollEnabled = true,
             verticalArrangement = Arrangement.spacedBy(8.dp),
-            contentPadding = PaddingValues(bottom = 24.dp)
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 4.dp, bottom = 32.dp)
         ) {
             items(userscripts, key = { it.id }) { script ->
                 Surface(
